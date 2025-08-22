@@ -1,5 +1,3 @@
-> Built upon the [phala-cloud-node-starter](https://github.com/Phala-Network/phala-cloud-node-starter).
-
 # Phala Cloud Node.js Oracle Template
 
 [![](https://cloud.phala.network/deploy-button.svg)](https://cloud.phala.network/templates/node-oracle-template)
