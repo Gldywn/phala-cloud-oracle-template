@@ -1,8 +1,80 @@
-# Phala Cloud Node.js + Express + TypeScript Starter
+> Built upon the [phala-cloud-node-starter](https://github.com/Phala-Network/phala-cloud-node-starter).
 
-[![](https://cloud.phala.network/deploy-button.svg)](https://cloud.phala.network/templates/node-starter)
+# Phala Cloud Node.js Oracle Template
 
-This is a template for developing a Node.js (Typescript) w/ Express app with boilerplate code targeting deployment on [Phala Cloud](https://cloud.phala.network/) and [DStack](https://github.com/dstack-TEE/dstack/). It includes the SDK by default to make integration with TEE features easier. This repo also includes a default Dockerfile and docker-compose.yml for deployment.
+[![](https://cloud.phala.network/deploy-button.svg)](https://cloud.phala.network/templates/node-oracle-template)
+
+This repository is a template for building **high-integrity oracles** on [Phala Cloud](https://cloud.phala.network/) with Node.js (Typescript). It provides a robust solution to a core problem faced by trust-minimized systems. For **blockchains**, this is the classic "oracle problem": as deterministic systems, they cannot safely fetch external data. For **autonomous AI agents**, it is a data integrity problem: they require verifiable, untampered data to make critical decisions. This template provides a secure bridge for both through a two-fold guarantee: **verifiable computation** from Phala's TEEs and **verifiable networking**, powered by the [`hardened-https-agent`](https://github.com/Gldywn/hardened-https-agent).
+
+## The Two-Fold Guarantee: Verifiable Computation & Verifiable Networking
+
+A trustworthy oracle must prove two things: that its internal logic was executed correctly and that the data it processed came from authentic, untampered sources. This template achieves both.
+
+### Verifiable Computation (via Phala Cloud TEEs)
+
+The application is designed to run inside a **TEE (Trusted Execution Environment)**. A TEE is a secure, isolated hardware vault that protects code and data from the host system. Through **attestation**, a TEE can produce a cryptographic proof (a `quote`) that it is a genuine TEE running a specific, unmodified version of the oracle code.
+
+Phala enhances this core guarantee by leveraging its decentralized TEEs cloud network, which provides a multi-layered security model. Phala creates a transparent, on-chain "birth certificate" for every oracle instance, making it fully auditable. The decentralized network provides resilience by detecting and removing faulty or compromised TEE nodes. Finally, the DStack SDK, operating within the TEE, enforces strict confidentiality, ensuring critical secrets like API keys are never exposed, even to the node operators themselves.
+
+### Verifiable Networking (via [`hardened-https-agent`](https://github.com/Gldywn/hardened-https-agent))
+
+A TEE's guarantee stops at its own boundary; it cannot natively verify that network data is authentic. An attacker could perform a Man-in-the-Middle attack (e.g., via DNS hijacking) to feed the TEE malicious data.
+
+This template solves that problem by using `hardened-https-agent`, a security-first `https.Agent` for Node.jst hat applies browser-grade security policies to all outgoing TLS connections.
+
+By combining the TEE's verifiable computation with the agent's verifiable networking, we create a system that cryptographically secures the data's entire journey, from its external source to its final attested form.
+
+## Example Implementation: The `PriceAggregator`
+
+This template includes a practical example: a `PriceAggregator` class that securely fetches the price of the BTC/USD pair from multiple public APIs.
+
+Its logic is simple but robust:
+1.  It fetches data from all configured sources in parallel.
+2.  It uses JSONPath to extract the price from each response.
+3.  It calculates the average price.
+4.  It checks that the variance between sources does not exceed a `deviationThreshold`, ensuring data consistency and protecting against faulty or malicious data from a single source.
+
+This class serves as a foundational example. Its core logic can, of course, be significantly improved, but it also serves as a solid base that can be adapted for many other use cases.
+
+## More Use Cases
+
+The patterns in this template can be extended to build a wide variety of oracles:
+
+-   **Majority Vote Aggregation**: For categorical data, such as reporting the winner of an election or the outcome of a sporting event from multiple news APIs.
+-   **Median Value Aggregation**: For financial data, using a median instead of an average to provide stronger resistance to outlier manipulation.
+-   **Exact Match Verification**: Fetching a critical, unique piece of data (like a document hash, a software release checksum, or a Git commit ID) from multiple sources and ensuring they are all identical.
+-   **Verifiable Randomness**: Using the TEE to securely combine randomness from multiple public sources (e.g., randomness beacons) to generate a single, high-entropy random number.
+-   **Parametric Insurance Triggers**: Fetching real-world data (e.g., weather reports from multiple meteorology APIs) to trigger parametric insurance smart contracts, for instance, paying out a claim for flight delays or crop failures based on verified, aggregated data.
+
+## API
+
+This oracle exposes two primary endpoints:
+
+- `GET /`: Returns basic information (TCB Info of the hosted CVM) about the TEE instance.
+- `GET /attested-price/btc-usd`: Returns the high-integrity, attested price data.
+
+### Attested Price Response
+
+The `/attested-price/btc-usd` endpoint returns a JSON object containing the complete, verifiable payload:
+
+```json
+{
+  "report": {
+    "pair": "BTC/USD",
+    "price": 923456.78,
+    "timestamp": "2029-05-15T14:30:00.000Z"
+  },
+  "sources": [
+    { "url": "...", "path": "..." }
+  ],
+  "deviationThreshold": 0.01, // 1%
+  "quote": {
+    // ... TEE attestation quote data ...
+  }
+}
+```
+
+The `quote` is a cryptographic attestation of a hash of the `report`, `sources`, and `deviationThreshold` objects. A client can verify this quote to be certain that the data was generated by this specific oracle code, using those exact inputs and validation rules.
 
 ## Development
 
@@ -25,8 +97,8 @@ phala help
 
 Clone the repository:
 ```bash
-git clone --depth 1 https://github.com/Gldywn/phala-cloud-node-starter.git
-cd phala-cloud-node-starter
+git clone --depth 1 https://github.com/Gldywn/phala-cloud-oracle-template.git
+cd phala-cloud-oracle-template
 ```
 
 Install dependencies and create your `.env` file from the template:
@@ -58,14 +130,7 @@ Once the simulator is running, you can start your Express development server:
 npm run dev
 ```
 
-By default, the Express development server will listen on port 3000. Open `http://localhost:3000/get_quote` in your browser to get a quote with `Hello DStack!` as report data.
-
-This repo also includes code snippets for the following common use cases:
-- `/`: Returns the TCB Info of the hosted CVM.
-- `/get_quote`: The `reportdata` is `Hello DStack!` and generates a quote for an attestation report via the `getQuote` API. You can see the raw text `Hello DStack!` by pasting your `quote` into the [Attestation Explorer](https://proof.t16z.com/).
-- `/get_key`: Basic example of the `getKey` API.
-- `/ethereum`: Using the `getKey` API to generate a deterministic wallet for Ethereum, a.k.a. a wallet held by the TEE instance.
-- `/solana`: Using the `getKey` API to generate a deterministic wallet for Solana, a.k.a. a wallet held by the TEE instance.
+By default, the Express development server will listen on port 3000. Open `http://localhost:3000/attested-price/btc-usd` in your browser to get the BTC/USD pair attested price data.
 
 ## Build & Deployment
 
@@ -77,12 +142,8 @@ The provided `docker-compose.yml` includes a shared logging config to restrict l
 
 Build a `linux/amd64` image locally via Docker:
 ```bash
-phala docker build --image phala-cloud-node-starter --tag latest
+phala docker build --image phala-cloud-oracle-template --tag latest
 ```
-
-### Github Action: Docker build
-
-The workflow [.github/workflows/phala-docker-build.yml](.github/workflows/phala-docker-build.yml) validates the Docker build. It is optional and serves as a helper if you need automated checks. On each PR and push to `main`, it performs a Docker build using `phala docker build`.
 
 ### Publish to Docker public registry
 
@@ -93,31 +154,22 @@ phala docker login
 
 Push your `linux/amd64` image to Docker Hub:
 ```bash
-phala docker push --image <docker-user>/phala-cloud-node-starter:latest
+phala docker push --image <docker-user>/phala-cloud-oracle-template:latest
 ```
 
 ### Deploy to Phala Cloud
 
 Deploy a new CVM instance using your Docker Compose file:
-```
+```bash
 phala deploy docker-compose.yml
-
-# You will get something like this
-CVM created successfully!
-
-CVM ID:    xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-Name:      phala-cloud-node-starter # (truncated to 20 chars)
-App ID:    xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-Dashboard URL:  https://cloud.phala.network/dashboard/cvms/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 ```
 
 ## Docs
 
-This repository covers the basics of creating a DStack-powered application and deploying it to Phala Cloud. For more detailed information, please refer to the resources below.
-
 - [DStack](https://docs.phala.network/dstack/getting-started)
 - [Phala Cloud](https://docs.phala.network/phala-cloud/getting-started/overview)
 - [Phala CLI](https://github.com/Phala-Network/phala-cloud-cli)
+- [HardenedHttpsAgent](https://github.com/Gldywn/hardened-https-agent)
 
 ## Troubleshooting
 

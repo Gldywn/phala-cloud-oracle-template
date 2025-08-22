@@ -9,7 +9,8 @@ services:
   app:
     <<: *common-config
     restart: always
-    image: gldywn/phala-cloud-node-starter:latest
+    image: gldywn/phala-cloud-oracle-template:latest
+    pull_policy: always # Forces pulling latest image even if tag `latest` exists in local cache
     container_name: app
     ports:
       - "3000:3000"
